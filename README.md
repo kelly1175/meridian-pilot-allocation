@@ -14,7 +14,7 @@ Requires Node.js 22.13 or later. No dependencies to install.
 
 ```bash
 npm start            # http://localhost:3000, in-memory sample data (resets on restart)
-npm test             # 34 tests: acceptance criteria plus the full discovery walkthrough
+npm test             # 40 tests: acceptance criteria plus the full discovery walkthrough
 ```
 
 Persistent local data:
@@ -38,9 +38,10 @@ Use the user picker (top right) to switch role: **Alex / Blair** (allocators), *
 | 7. Status and communication | Draft, confirmed and requires-review are visually distinct. Notification and pilot response are separate, simulated states |
 | 8. Auditability | Readable history (vessel, reference, actor, UTC time, before → after, reason) with technical detail on expand. Prototype record only, not tamper-proof |
 | 9. Access | Role-based permissions (viewer, allocator, supervisor) |
-| 10. Operational validation | Scripted scenarios in [docs/validation-scenarios.md](docs/validation-scenarios.md) |
+| 10. Operational validation | Scripted scenarios in [docs/validation-scenarios.md](docs/validation-scenarios.md) and the [10-minute demo script](docs/demo-script.md) |
+| 15. Data capture | **+ New movement** on the board: allocators record a movement in under a minute (only vessel, type, start and area required). Bulk CSV import for initial loading |
 
-Also included: a dated, UTC pilot availability timeline showing transit allowances, tactical CSV movement import with reconciliation report, pilot availability timeline, and proposed metrics (time to allocate, unallocated, rework by reason, adoption, exceptions).
+Also included: a dated, UTC pilot availability timeline showing transit allowances, bulk CSV movement import with reconciliation report, pilot availability timeline, and proposed metrics (time to allocate, unallocated, rework by reason, adoption, exceptions).
 
 ## Structure
 
@@ -61,7 +62,7 @@ docs/                 Epic, backlog, decisions, validation scenarios, ADRs
 ## Not production-ready
 
 - Identity is a stub (`x-meridian-user` header). Replace with the agreed identity service (D-08).
-- Movement and pilot data are sample or CSV-imported. Integration sources are not agreed (D-04, D-05).
+- Meridian is the initial system of record: movements are entered in the app or bulk-imported. Integration with external sources is a later phase (D-04).
 - No hosting, monitoring, backup or support arrangements (D-10, D-11).
 
 ## Docs
@@ -70,6 +71,7 @@ docs/                 Epic, backlog, decisions, validation scenarios, ADRs
 - [Backlog and traceability](docs/backlog.md)
 - [Open decisions](docs/open-decisions.md)
 - [Illustrative rules register](docs/illustrative-rules.md)
+- [10-minute demo script](docs/demo-script.md)
 - [Discovery walkthrough guide](docs/walkthrough-guide.md)
 - [Validation scenarios](docs/validation-scenarios.md)
 - [API](docs/api.md)

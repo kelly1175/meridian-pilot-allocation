@@ -59,7 +59,9 @@ async function init() {
     try { localStorage.setItem('meridian.user', state.user); } catch {}
     await loadMe(); showTab('board');
   };
+  $('#f-area').innerHTML = '<option value="">All</option>' + (state.config.operationalAreas ?? []).map((a) => `<option>${esc(a)}</option>`).join('');
   for (const id of ['#f-area', '#f-window', '#f-unresolved']) $(id).onchange = loadBoard;
+  $('#new-movement').onclick = () => newMovementDialog().catch(handleError);
   await loadMe();
   showTab('board');
   setInterval(() => { if (state.tab === 'board' && !$('#dlg').open) refresh(true); }, 15000);
@@ -68,8 +70,9 @@ async function init() {
 async function loadMe() {
   state.me = await api('/api/me');
   const tabs = [['board', 'Movement board', 'movements:view'], ['pilots', 'Pilot availability', 'pilots:view'],
-    ['import', 'Data import', 'movements:import'], ['metrics', 'Metrics', 'metrics:view'], ['audit', 'Audit log', 'audit:view']]
+    ['import', 'Bulk import', 'movements:import'], ['metrics', 'Metrics', 'metrics:view'], ['audit', 'Audit log', 'audit:view']]
     .filter(([, , p]) => can(p));
+  $('#new-movement').hidden = !can('movements:create');
   $('#tabs').innerHTML = tabs.map(([k, l]) => `<button role="tab" data-tab="${k}">${l}</button>`).join('');
   $('#tabs').onclick = (e) => e.target.dataset.tab && showTab(e.target.dataset.tab);
 }
@@ -156,11 +159,10 @@ function renderDetail(d, cands) {
       </dl>
       ${missing.length ? `<div class="callout warn"><strong>${missing.map((f) => esc(f.label)).join(' and ')} missing.</strong>
         The related suitability check cannot be completed, so assignments can be drafted but not confirmed.
-        To resolve, obtain the ${missing.map((f) => esc(f.label.toLowerCase())).join(' and ')} from the movement source${can('movements:update') ? ' (in this prototype: <em>Edit sample movement</em> below)' : ''}.
+        To resolve, record the ${missing.map((f) => esc(f.label.toLowerCase())).join(' and ')}${can('movements:update') ? ' using <em>Edit movement</em> below' : ''}.
         <div class="assumption">Prototype assumption: confirmation requires the information needed to complete configured suitability checks.</div></div>` : ''}
-      ${can('movements:update') ? `<div class="actions"><button data-act="edit-movement">Edit sample movement</button>
-        ${m.status === 'PLANNED' ? '<button data-act="sim-cancel" class="danger">Simulate movement cancelled</button>' : ''}
-        <span class="badge sample" title="Stands in for an update from the movement source system">Sample-data control</span></div>` : ''}
+      ${can('movements:update') ? `<div class="actions"><button data-act="edit-movement">Edit movement</button>
+        ${m.status === 'PLANNED' ? '<button data-act="sim-cancel" class="danger">Mark movement cancelled</button>' : ''}</div>` : ''}
     </section>
     <section>
       <h3>Current allocation</h3>
@@ -252,17 +254,42 @@ async function onAction(act, data, d, cands) {
   } else if (act === 'edit-movement') {
     await editMovementDialog(m);
   } else if (act === 'sim-cancel') {
-    if (!await formDialog('Sample-data control', '<p>Mark this movement as cancelled, as if the movement source had reported it?</p>')) return;
+    if (!await formDialog('Mark movement cancelled', '<p>Record that this movement is cancelled? Any allocation on it is flagged for review.</p>', 'Mark cancelled')) return;
     await api(`/api/movements/${m.id}`, { method: 'PATCH', body: { version: m.version, changes: { status: 'CANCELLED' } } });
     toast('Movement cancelled');
   }
   await refresh();
 }
 
+async function newMovementDialog() {
+  const areas = state.config.operationalAreas ?? [];
+  const start = new Date(Date.now() + 4 * 3600_000); start.setUTCMinutes(0, 0, 0);
+  const r = await formDialog('New movement', `
+    <div class="form-grid">
+      <label>Vessel name<input name="vesselName" id="nm-vessel" required autofocus autocomplete="off"></label>
+      <label>Movement<select name="movementType" id="nm-type">${['ARRIVAL', 'DEPARTURE', 'SHIFT'].map((t) => `<option value="${t}">${t[0] + t.slice(1).toLowerCase()}</option>`).join('')}</select></label>
+      <label>Start (UTC)<input type="datetime-local" name="start" id="nm-start" required value="${start.toISOString().slice(0, 16)}"></label>
+      <label>Duration (min)<input type="number" name="durationMinutes" id="nm-duration" min="1" step="1" value="${state.config.defaultMovementDurationMinutes ?? 90}"></label>
+      <label>From<input name="fromLocation" id="nm-from" placeholder="e.g. Fairway Buoy"></label>
+      <label>To<input name="toLocation" id="nm-to" placeholder="e.g. Berth 5"></label>
+      <label>Area<select name="area" id="nm-area">${areas.map((a) => `<option>${esc(a)}</option>`).join('')}</select></label>
+      <label>Reference<input name="externalRef" id="nm-ref" placeholder="Optional, e.g. VTS-30001"></label>
+      <label>LOA (m)<input type="number" step="0.1" min="1" name="loaM" id="nm-loa" placeholder="Can be added later"></label>
+      <label>Draught (m)<input type="number" step="0.1" min="0.1" name="draughtM" id="nm-draught" placeholder="Can be added later"></label>
+    </div>
+    <p class="help">Only vessel, movement, start and area are required. Missing LOA or draught is flagged and prevents confirmation until recorded.</p>`, 'Add movement');
+  if (!r) return;
+  const created = await api('/api/movements', { method: 'POST', body: {
+    vesselName: r.vesselName, movementType: r.movementType, scheduledStart: `${r.start}:00Z`, durationMinutes: r.durationMinutes,
+    fromLocation: r.fromLocation, toLocation: r.toLocation, area: r.area, externalRef: r.externalRef, loaM: r.loaM, draughtM: r.draughtM } });
+  toast(`${created.vessel_name} added. Select a pilot to allocate.`);
+  await loadBoard();
+  await loadDetail(created.id);
+}
+
 async function editMovementDialog(m) {
   const startLocal = m.scheduled_start.slice(0, 16);
-  const r = await formDialog('Edit sample movement', `
-    <p class="callout info">Sample-data control. Stands in for an update from the movement source system. Not a planned feature.</p>
+  const r = await formDialog('Edit movement', `
     <label>Start (UTC)<input type="datetime-local" name="start" id="em-start" required value="${startLocal}"></label>
     <div class="shift-row" role="group" aria-label="Shift start time">
       ${[-4, -1, 1, 4].map((h) => `<button type="button" data-shift="${h}">${h > 0 ? '+' : '−'}${Math.abs(h)} h</button>`).join('')}
@@ -382,7 +409,6 @@ async function loadPilots() {
     const start = new Date(Date.now() + 3600_000).toISOString().slice(0, 16);
     const end = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16);
     const r = await formDialog(`Record unavailability: ${b.dataset.name}`, `
-      <p class="callout info">Sample-data control. Stands in for an update from the pilot availability source.</p>
       <label>From (UTC)<input type="datetime-local" name="start" id="un-start" required value="${start}"></label>
       <label>To (UTC)<input type="datetime-local" name="end" id="un-end" required value="${end}"></label>
       <label>Note<input name="note" id="un-note" placeholder="e.g. Sick, training"></label>`, 'Save');
@@ -401,8 +427,8 @@ function renderImport() {
 VTS-30001,LUNA BAY,9300001,ARRIVAL,Fairway Buoy,Berth 5,INNER,${new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 16)}:00Z,75,150,8.2,yes`;
   $('#view-import').innerHTML = `
     <div class="card">
-      <h3>Controlled movement import (interim)</h3>
-      <p class="muted">Tactical path while movement-system integration is agreed (decision D-05). Rows are matched on <code>external_ref</code>.
+      <h3>Bulk movement import</h3>
+      <p class="muted">For initial loading or catching up from a schedule. For single movements, use <strong>+ New movement</strong> on the board. Rows are matched on <code>external_ref</code>.
       Changes to movements with allocations flag them for review. Planned movements in the file's time range that are missing from the file are reported, not deleted.</p>
       <textarea id="csv">${esc(sample)}</textarea>
       <div class="actions"><button class="primary" id="run-import">Import</button></div>
@@ -449,7 +475,7 @@ function eventTitle(e) {
   return {
     ALLOCATION_CREATED: 'Allocation created', ALLOCATION_CONFIRMED: 'Allocation confirmed', ALLOCATION_REASSIGNED: 'Pilot reassigned',
     ALLOCATION_CANCELLED: 'Allocation cancelled', MOVEMENT_UPDATED: 'Movement changed', ALLOCATION_FLAGGED: 'Allocation requires review',
-    ALLOCATION_REVIEWED: 'Review completed', AVAILABILITY_CHANGED: 'Pilot unavailability recorded', MOVEMENT_CREATED: 'Movement added by import',
+    ALLOCATION_REVIEWED: 'Review completed', AVAILABILITY_CHANGED: 'Pilot unavailability recorded', MOVEMENT_CREATED: 'Movement recorded',
     IMPORT_RUN: 'Movement import run',
   }[e.action] ?? e.action;
 }

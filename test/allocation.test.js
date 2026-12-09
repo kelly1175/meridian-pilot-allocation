@@ -322,3 +322,47 @@ describe('Discovery walkthrough (ATLANTIC FORTUNE)', () => {
     assert.equal(reassigned.vessel_name, 'ATLANTIC FORTUNE');
   });
 });
+
+describe('AC15 movement data capture', () => {
+  const input = { vesselName: 'LUNA BAY', movementType: 'arrival', scheduledStart: '2026-11-13T12:00:00Z',
+    fromLocation: 'Fairway Buoy', toLocation: 'Berth 5', area: 'INNER', loaM: '150', draughtM: '8.2' };
+
+  test('allocator records a new movement that appears on the board as unallocated', () => {
+    const m = svc.createMovement(ctx, u('alex'), input);
+    assert.equal(m.movement_type, 'ARRIVAL');
+    assert.equal(m.source, 'MANUAL');
+    assert.equal(m.duration_minutes, 90);
+    assert.equal(m.external_ref, m.id);
+    const row = svc.listMovements(ctx, u('alex')).find((x) => x.id === m.id);
+    assert.equal(row.allocation_status, 'UNALLOCATED');
+    const ev = svc.listAudit(ctx, u('alex'), { movementId: m.id });
+    assert.equal(ev[0].action, 'MOVEMENT_CREATED');
+    assert.equal(ev[0].actor, 'alex');
+  });
+
+  test('new movement can be allocated straight away', () => {
+    const m = svc.createMovement(ctx, u('alex'), input);
+    const cands = svc.candidates(ctx, u('alex'), m.id);
+    assert.ok(cands.some((c) => c.outcome !== 'BLOCKED'));
+  });
+
+  test('LOA and draught are optional and flagged as missing', () => {
+    const m = svc.createMovement(ctx, u('alex'), { ...input, loaM: '', draughtM: undefined });
+    assert.equal(m.loa_m, null);
+    assert.equal(m.missing_fields.length, 2);
+  });
+
+  test('validates required fields, area and duplicate reference', () => {
+    assert.equal(code(() => svc.createMovement(ctx, u('alex'), { ...input, vesselName: ' ' })), 'BAD_REQUEST');
+    assert.equal(code(() => svc.createMovement(ctx, u('alex'), { ...input, scheduledStart: 'soon' })), 'BAD_REQUEST');
+    assert.equal(code(() => svc.createMovement(ctx, u('alex'), { ...input, movementType: 'TOW' })), 'BAD_REQUEST');
+    assert.equal(code(() => svc.createMovement(ctx, u('alex'), { ...input, area: 'MOON' })), 'BAD_REQUEST');
+    assert.equal(code(() => svc.createMovement(ctx, u('alex'), { ...input, loaM: '-5' })), 'BAD_REQUEST');
+    svc.createMovement(ctx, u('alex'), { ...input, externalRef: 'VTS-9' });
+    assert.equal(code(() => svc.createMovement(ctx, u('alex'), { ...input, externalRef: 'VTS-9' })), 'CONFLICT');
+  });
+
+  test('viewers cannot record movements', () => {
+    assert.equal(code(() => svc.createMovement(ctx, u('olly'), input)), 'FORBIDDEN');
+  });
+});

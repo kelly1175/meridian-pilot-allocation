@@ -467,6 +467,48 @@ function flagIfFailing(ctx, user, a) {
   return failing.length > 0;
 }
 
+/**
+ * Record a new movement directly in Meridian (AC15, user story 7). Meridian is the initial system of
+ * record for movements requiring pilotage, so allocators capture movements here rather than on paper.
+ * LOA and draught may be left blank and filled in later; missing values are flagged on the board.
+ */
+export function createMovement(ctx, user, input = {}) {
+  authorise(user, 'movements:create');
+  const str = (v) => (v == null ? '' : String(v).trim());
+  const r = {
+    external_ref: str(input.externalRef), vessel_name: str(input.vesselName), imo: str(input.imo),
+    movement_type: str(input.movementType).toUpperCase(), from_location: str(input.fromLocation),
+    to_location: str(input.toLocation), area: str(input.area), scheduled_start: str(input.scheduledStart),
+    duration_minutes: str(input.durationMinutes), loa_m: str(input.loaM), draught_m: str(input.draughtM),
+  };
+  const err = validateRow({ ...r, external_ref: r.external_ref || 'AUTO' });
+  if (err) throw badRequest(err);
+  const areas = ctx.config.operationalAreas;
+  if (Array.isArray(areas) && !areas.includes(r.area)) throw badRequest(`area must be one of ${areas.join(', ')}`);
+  return tx(ctx.db, () => {
+    if (r.external_ref && ctx.db.prepare('SELECT 1 FROM movements WHERE external_ref = ?').get(r.external_ref)) {
+      throw conflict(`A movement with reference ${r.external_ref} already exists`);
+    }
+    const mid = id('MOV');
+    const row = {
+      external_ref: r.external_ref || mid, vessel_name: r.vessel_name, imo: r.imo || null, movement_type: r.movement_type,
+      from_location: r.from_location || null, to_location: r.to_location || null, area: r.area,
+      scheduled_start: new Date(r.scheduled_start).toISOString(),
+      duration_minutes: r.duration_minutes === '' ? ctx.config.defaultMovementDurationMinutes ?? 90 : Number(r.duration_minutes),
+      loa_m: r.loa_m === '' ? null : Number(r.loa_m), draught_m: r.draught_m === '' ? null : Number(r.draught_m),
+      pilot_required: input.pilotRequired === false ? 0 : 1,
+    };
+    ctx.db.prepare(`
+      INSERT INTO movements (id, external_ref, vessel_name, imo, movement_type, from_location, to_location, area,
+        scheduled_start, duration_minutes, loa_m, draught_m, pilot_required, source, first_seen_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'MANUAL', ?, ?)
+    `).run(mid, row.external_ref, row.vessel_name, row.imo, row.movement_type, row.from_location, row.to_location, row.area,
+      row.scheduled_start, row.duration_minutes, row.loa_m, row.draught_m, row.pilot_required, iso(ctx), iso(ctx));
+    audit(ctx, user, { action: 'MOVEMENT_CREATED', entityType: 'movement', entityId: mid, movementId: mid, after: row });
+    return shapeMovement(ctx, getMovement(ctx, mid));
+  });
+}
+
 export function updateMovement(ctx, user, { movementId, version, changes }) {
   authorise(user, 'movements:update');
   return tx(ctx.db, () => {
@@ -494,7 +536,7 @@ export function addUnavailability(ctx, user, { pilotId, start, end, note }) {
   });
 }
 
-// ---------- tactical import (manual / controlled data entry, see docs/open-decisions.md D-05) ----------
+// ---------- bulk movement import (initial loading and catch-up, see docs/open-decisions.md D-05) ----------
 
 const IMPORT_COLUMNS = ['external_ref', 'vessel_name', 'imo', 'movement_type', 'from_location', 'to_location', 'area',
   'scheduled_start', 'duration_minutes', 'loa_m', 'draught_m', 'pilot_required'];

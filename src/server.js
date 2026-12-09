@@ -19,6 +19,7 @@ export function buildHandler(ctx) {
     ['GET', /^\/api\/movements$/, ({ user, query }) => svc.listMovements(ctx, user, {
       area: query.get('area') || undefined, from: query.get('from') || undefined, to: query.get('to') || undefined,
       unresolved: query.get('unresolved') === '1' })],
+    ['POST', /^\/api\/movements$/, ({ user, body }) => svc.createMovement(ctx, user, body)],
     ['GET', /^\/api\/movements\/([\w-]+)$/, ({ user, params }) => svc.getMovementDetail(ctx, user, params[0])],
     ['PATCH', /^\/api\/movements\/([\w-]+)$/, ({ user, params, body }) => svc.updateMovement(ctx, user, { movementId: params[0], ...body })],
     ['GET', /^\/api\/movements\/([\w-]+)\/candidates$/, ({ user, params }) => svc.candidates(ctx, user, params[0])],
