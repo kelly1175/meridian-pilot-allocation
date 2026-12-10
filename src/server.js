@@ -26,6 +26,8 @@ export function buildHandler(ctx) {
     ['POST', /^\/api\/import\/movements$/, ({ user, raw }) => svc.importMovementsCsv(ctx, user, raw)],
     ['GET', /^\/api\/pilots$/, ({ user }) => svc.listPilots(ctx, user)],
     ['POST', /^\/api\/pilots\/([\w-]+)\/unavailability$/, ({ user, params, body }) => svc.addUnavailability(ctx, user, { pilotId: params[0], ...body })],
+    ['POST', /^\/api\/pilots\/([\w-]+)\/duty$/, ({ user, params, body }) => svc.addDutyShift(ctx, user, { pilotId: params[0], ...body })],
+    ['POST', /^\/api\/pilots\/([\w-]+)\/unavailability\/([\w-]+)\/end$/, ({ user, params, body }) => svc.endUnavailability(ctx, user, { pilotId: params[0], availabilityId: params[1], ...body })],
     ['POST', /^\/api\/allocations$/, ({ user, body }) => svc.createAllocation(ctx, user, body)],
     ['POST', /^\/api\/allocations\/([\w-]+)\/confirm$/, ({ user, params, body }) => svc.confirmAllocation(ctx, user, { allocationId: params[0], ...body })],
     ['POST', /^\/api\/allocations\/([\w-]+)\/reallocate$/, ({ user, params, body }) => svc.reallocate(ctx, user, { allocationId: params[0], ...body })],

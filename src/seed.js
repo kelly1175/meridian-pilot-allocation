@@ -18,22 +18,23 @@ export function seed(db, now = Date.now()) {
   // ---- SAMPLE PILOTS (fictional) ----
   // Class limits (LOA / draught) are configured per class in src/config/rules.json → pilotClassLimits.
   // AREA AUTHORISATIONS below are illustrative sample data, not real authorisations.
-  // id, name, class, trainee, authorised areas, availability last updated (hours ago)
+  // CLASS VALIDITY (days from now) is sample data: one expired, one expiring inside the warning window.
+  // id, name, class, trainee, authorised areas, availability last updated (hours ago), class valid for (days)
   const pilots = [
-    ['P01', 'Pilot Ashworth', 'Class 1', false, ['INNER', 'OUTER'], 2],
-    ['P02', 'Pilot Bevan', 'Class 1', false, ['INNER', 'OUTER'], 3],
-    ['P03', 'Pilot Carrick', 'Class 2', false, ['INNER', 'OUTER'], 1],
-    ['P04', 'Pilot Dunmore', 'Class 2', false, ['INNER'], 30],   // availability older than freshness threshold
-    ['P05', 'Pilot Ellery', 'Class 3', false, ['INNER'], 4],
-    ['P06', 'Pilot Fenwick', 'Class 3', false, ['INNER', 'OUTER'], 5],
-    ['P07', 'Pilot Garside', 'Class 1', false, ['OUTER'], 2],
-    ['P08', 'Pilot Holt', 'Class 4', true, ['INNER'], 6],        // trainee: supervision requirements not defined
+    ['P01', 'Pilot Ashworth', 'Class 1', false, ['INNER', 'OUTER'], 2, 400],
+    ['P02', 'Pilot Bevan', 'Class 1', false, ['INNER', 'OUTER'], 3, 300],
+    ['P03', 'Pilot Carrick', 'Class 2', false, ['INNER', 'OUTER'], 1, 250],
+    ['P04', 'Pilot Dunmore', 'Class 2', false, ['INNER'], 30, 12],  // availability stale; class expiring soon
+    ['P05', 'Pilot Ellery', 'Class 3', false, ['INNER'], 4, 500],
+    ['P06', 'Pilot Fenwick', 'Class 3', false, ['INNER', 'OUTER'], 5, -3], // class authorisation expired
+    ['P07', 'Pilot Garside', 'Class 1', false, ['OUTER'], 2, 180],
+    ['P08', 'Pilot Holt', 'Class 4', true, ['INNER'], 6, 90],        // trainee: supervision requirements not defined
   ];
-  const insPilot = db.prepare(`INSERT INTO pilots (id, name, grade, trainee, areas, availability_updated_at) VALUES (?, ?, ?, ?, ?, ?)`);
+  const insPilot = db.prepare(`INSERT INTO pilots (id, name, grade, class_valid_until, trainee, areas, availability_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
   const insAv = db.prepare('INSERT INTO availability (id, pilot_id, kind, start_at, end_at, note) VALUES (?, ?, ?, ?, ?, ?)');
   let av = 0;
-  for (const [pid, name, grade, trainee, areas, staleH] of pilots) {
-    insPilot.run(pid, name, grade, trainee ? 1 : 0, JSON.stringify(areas), at(-staleH));
+  for (const [pid, name, grade, trainee, areas, staleH, validDays] of pilots) {
+    insPilot.run(pid, name, grade, at(validDays * 24), trainee ? 1 : 0, JSON.stringify(areas), at(-staleH));
     // SAMPLE DUTY PERIODS: two 12h shift patterns relative to now (A: -4h→+8h, B: +6h→+18h), repeated daily.
     // Leaves a cover gap at +18h→+20h so the board always shows a duty-period exception scenario.
     const shiftA = ['P01', 'P03', 'P05', 'P07'].includes(pid);
@@ -48,7 +49,7 @@ export function seed(db, now = Date.now()) {
   const vessels = [
     ['NORDIC SPARROW', 'ARRIVAL', 'Fairway Buoy', 'Berth 4', 'OUTER', 2.5, 229, 11.2],
     ['CAPE HALLORAN', 'DEPARTURE', 'Berth 7', 'Fairway Buoy', 'INNER', 4, 183, 9.1],
-    ['MV ORLA GRACE', 'ARRIVAL', 'Fairway Buoy', 'Berth 2', 'INNER', 5.5, 142, 7.4],
+    ['MV ORLA GRACE', 'ARRIVAL', 'Fairway Buoy', 'Berth 2', 'INNER', 5.5, 142, 7.4],  // DEMO: short notice (recorded 15 min ago)
     ['STELLA MARIS II', 'SHIFT', 'Berth 3', 'Berth 9', 'INNER', 7, 98, 5.2],
     ['ATLANTIC FORTUNE', 'ARRIVAL', 'Pilot Station', 'Oil Jetty 1', 'OUTER', 9, 333, 15.4],  // DEMO: walkthrough movement
     ['KESTREL BAY', 'DEPARTURE', 'Berth 5', 'Fairway Buoy', 'INNER', 11, 166, null],     // DEMO: draught missing
@@ -67,7 +68,7 @@ export function seed(db, now = Date.now()) {
   vessels.forEach(([name, type, from, to, area, h, loa, dr], i) => {
     const n = String(i + 1).padStart(3, '0');
     insMov.run(`MOV-${n}`, `VTS-${24000 + i + 1}`, name, `9${String(100000 + i * 7919).slice(0, 6)}`, type, from, to, area,
-      at(h), area === 'OUTER' ? 120 : 75, loa, dr, at(-20), at(-20));
+      at(h), area === 'OUTER' ? 120 : 75, loa, dr, name === 'MV ORLA GRACE' ? at(-0.25) : at(-20), at(-20));
   });
 
   // A few existing allocations so the board shows each state.
@@ -80,7 +81,7 @@ export function seed(db, now = Date.now()) {
   const pre = [
     ['ALC-SEED0001', 'MOV-013', 'P05', 'CONFIRMED', 'ACKNOWLEDGED', -10],
     ['ALC-SEED0002', 'MOV-002', 'P03', 'CONFIRMED', 'SENT', -6],
-    ['ALC-SEED0003', 'MOV-003', 'P05', 'DRAFT', 'NOT_SENT', -2],
+    ['ALC-SEED0003', 'MOV-003', 'P05', 'DRAFT', 'NOT_SENT', -0.1],
     ['ALC-SEED0004', 'MOV-004', 'P08', 'DRAFT', 'NOT_SENT', -1],   // trainee scenario: cannot be confirmed
   ];
   for (const [aid, mid, pid, status, comm, h] of pre) {

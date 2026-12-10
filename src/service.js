@@ -150,6 +150,15 @@ export function listAudit(ctx, user, { movementId } = {}) {
   return auditRows(ctx, 'ORDER BY e.seq DESC LIMIT 200', []);
 }
 
+/** Class authorisation validity as of now, for display (the allocation check uses the movement time). */
+function classValidity(ctx, p) {
+  const until = p.class_valid_until;
+  if (!until) return { class_valid_until: null, class_status: 'UNKNOWN' };
+  const left = Date.parse(until) - ctx.now();
+  const status = left <= 0 ? 'EXPIRED' : left < (ctx.config.classExpiryWarningDays ?? 0) * 86_400_000 ? 'EXPIRING' : 'VALID';
+  return { class_valid_until: until, class_status: status };
+}
+
 /** Pilot availability for the timeline. All times are computed here with the same functions the checks use. */
 export function listPilots(ctx, user) {
   authorise(user, 'pilots:view');
@@ -160,7 +169,7 @@ export function listPilots(ctx, user) {
   const isoOf = (ms) => new Date(ms).toISOString();
   const pilots = ctx.db.prepare('SELECT * FROM pilots ORDER BY name').all().map((p) => ({
     id: p.id, name: p.name, grade: p.grade, trainee: Boolean(p.trainee), active: Boolean(p.active),
-    limits: classLimits(ctx.config, p),
+    limits: classLimits(ctx.config, p), ...classValidity(ctx, p),
     areas: JSON.parse(p.areas),
     availability_updated_at: p.availability_updated_at,
     availability_stale: ctx.now() - new Date(p.availability_updated_at).getTime() > ctx.config.availabilityFreshnessHours * 3600_000,
@@ -194,7 +203,7 @@ export function candidates(ctx, user, mid) {
       : warnings.length ? 'WARNING'
       : 'PASSES';
     return {
-      pilot: { id: p.id, name: p.name, grade: p.grade, trainee: Boolean(p.trainee), limits: classLimits(ctx.config, p), areas: JSON.parse(p.areas) },
+      pilot: { id: p.id, name: p.name, grade: p.grade, trainee: Boolean(p.trainee), limits: classLimits(ctx.config, p), areas: JSON.parse(p.areas), ...classValidity(ctx, p) },
       outcome,
       // Tells an allocator that a supervisor could authorise an exception for this pilot.
       exception_possible_by_other_role: Boolean(blockers.length) && blocks.every((c) => c.overridableBy.length > 0),
@@ -428,18 +437,29 @@ function applyMovementChange(ctx, user, m, version, changes) {
   const diff = Object.fromEntries(Object.entries(normalised).filter(([k, v]) => m[k] !== v));
   if (!Object.keys(diff).length) return { movement: m, changed: false };
   const updated = updateVersioned(ctx, 'movements', m.id, version, { ...diff, updated_at: iso(ctx) });
+  const late = lateChange(ctx, m, updated, diff);
   audit(ctx, user, { action: 'MOVEMENT_UPDATED', entityType: 'movement', entityId: m.id, movementId: m.id,
-    before: Object.fromEntries(Object.keys(diff).map((k) => [k, m[k]])), after: diff });
+    before: Object.fromEntries(Object.keys(diff).map((k) => [k, m[k]])), after: diff,
+    details: late ? { lateChange: true, windowMinutes: ctx.config.lateAmendmentWindowMinutes } : undefined });
 
   const active = activeFor(ctx, m.id);
   if (active) {
     // Record what changed AND what that change now breaks for the assigned pilot.
     const reasons = Object.keys(diff).map((k) => `${FIELD_LABEL[k] ?? k} changed: ${fmt(k, m[k])} → ${fmt(k, diff[k])}`);
+    if (late) reasons.unshift(`Late change: made within ${ctx.config.lateAmendmentWindowMinutes / 60} h of pilot time`);
     flag(ctx, user, active, [...reasons, ...failingChecks(ctx, active).map((c) => c.message)]);
   }
   // A time/duration change can also clash with this pilot's other jobs, or another pilot's.
   if ('scheduled_start' in diff || 'duration_minutes' in diff) reevaluateOverlapping(ctx, user, updated, active?.id);
   return { movement: updated, changed: true };
+}
+
+/** A time change made within the configured late-amendment window of the (earlier) pilot time (FR_224, FR_285). */
+function lateChange(ctx, before, after, diff) {
+  const windowMin = ctx.config.lateAmendmentWindowMinutes;
+  if (!windowMin || !('scheduled_start' in diff || 'duration_minutes' in diff)) return false;
+  const pilotTime = Math.min(Date.parse(before.scheduled_start), Date.parse(after.scheduled_start));
+  return pilotTime - ctx.now() < windowMin * 60_000;
 }
 
 /** Re-check other active allocations whose movement is near this one in time. */
@@ -533,6 +553,54 @@ export function addUnavailability(ctx, user, { pilotId, start, end, note }) {
     const affected = ctx.db.prepare(`SELECT * FROM allocations WHERE pilot_id = ? AND status IN ('DRAFT','CONFIRMED')`).all(p.id)
       .filter((a) => flagIfFailing(ctx, user, a)).map((a) => a.id);
     return { availabilityId: blockId, flaggedAllocations: affected };
+  });
+}
+
+function parseRange(start, end) {
+  if (Number.isNaN(Date.parse(start)) || Number.isNaN(Date.parse(end)) || Date.parse(end) <= Date.parse(start)) {
+    throw badRequest('Valid start and end (end after start) are required');
+  }
+  return { start: new Date(start).toISOString(), end: new Date(end).toISOString() };
+}
+
+function touchAvailability(ctx, pilotId) {
+  ctx.db.prepare('UPDATE pilots SET availability_updated_at = ?, version = version + 1 WHERE id = ?').run(iso(ctx), pilotId);
+}
+
+/** Record a duty shift for a pilot (FR_306, FR_212). Meridian is the system of record, so the rota is entered here. */
+export function addDutyShift(ctx, user, { pilotId, start, end, note }) {
+  authorise(user, 'pilots:update_availability');
+  const r = parseRange(start, end);
+  return tx(ctx.db, () => {
+    mustGet(getPilot, ctx, pilotId, 'Pilot');
+    const blockId = id('AV');
+    ctx.db.prepare(`INSERT INTO availability (id, pilot_id, kind, start_at, end_at, note) VALUES (?, ?, 'ON_DUTY', ?, ?, ?)`)
+      .run(blockId, pilotId, r.start, r.end, note?.trim() || null);
+    touchAvailability(ctx, pilotId);
+    audit(ctx, user, { action: 'DUTY_ADDED', entityType: 'pilot', entityId: pilotId,
+      after: { kind: 'ON_DUTY', start: r.start, end: r.end, note: note?.trim() || null } });
+    return { availabilityId: blockId };
+  });
+}
+
+/**
+ * Mark a pilot available again: end a current or future unavailability early (FR_213).
+ * A future block is ended at its own start, which removes it; the record and the audit entry stay.
+ */
+export function endUnavailability(ctx, user, { pilotId, availabilityId, note }) {
+  authorise(user, 'pilots:update_availability');
+  return tx(ctx.db, () => {
+    const b = ctx.db.prepare(`SELECT * FROM availability WHERE id = ? AND pilot_id = ? AND kind = 'UNAVAILABLE'`).get(availabilityId, pilotId);
+    if (!b) throw notFound('Unavailability');
+    const nowIso = iso(ctx);
+    if (b.end_at <= nowIso) throw conflict('This unavailability has already ended');
+    const newEnd = b.start_at > nowIso ? b.start_at : nowIso;
+    ctx.db.prepare('UPDATE availability SET end_at = ? WHERE id = ?').run(newEnd, b.id);
+    touchAvailability(ctx, pilotId);
+    audit(ctx, user, { action: 'AVAILABLE_AGAIN', entityType: 'pilot', entityId: pilotId,
+      before: { kind: 'UNAVAILABLE', start: b.start_at, end: b.end_at, note: b.note },
+      after: { kind: 'UNAVAILABLE', start: b.start_at, end: newEnd }, reason: note?.trim() || null });
+    return { availabilityId: b.id, end: newEnd };
   });
 }
 

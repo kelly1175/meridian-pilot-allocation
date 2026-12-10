@@ -352,6 +352,13 @@ function formDialog(title, html, okLabel = 'OK', onOpen) {
 }
 
 // ---------- pilot availability timeline ----------
+function classBadge(p) {
+  const day = p.class_valid_until ? p.class_valid_until.slice(0, 10) : '';
+  if (p.class_status === 'EXPIRED') return `<div><span class="badge class-expired">Class expired ${esc(day)}</span></div>`;
+  if (p.class_status === 'EXPIRING') return `<div><span class="badge missing">Class expires ${esc(day)}</span></div>`;
+  if (p.class_status === 'UNKNOWN') return '<div><span class="badge missing">Class expiry not recorded</span></div>';
+  return `<div class="muted small">Class valid to ${esc(day)}</div>`;
+}
 async function loadPilots() {
   const data = await api('/api/pilots');
   const from = Date.parse(data.from); const to = Date.parse(data.to); const span = to - from;
@@ -385,7 +392,8 @@ async function loadPilots() {
     ${data.pilots.map((p) => `<tr>
       <td><strong>${esc(p.name)}</strong> ${p.trainee ? traineeBadge : ''}<div class="muted small">${esc(p.grade)}</div>
         ${p.trainee ? '<div class="assumption">Supervision requirement: not defined. Prototype assumption: assignments can be drafted, not confirmed.</div>' : ''}
-        ${p.availability_stale ? `<span class="badge missing" title="Last updated ${esc(p.availability_updated_at)}">Availability may be outdated</span>` : ''}</td>
+        ${p.availability_stale ? `<span class="badge missing" title="Last updated ${esc(p.availability_updated_at)}">Availability may be outdated</span>` : ''}
+        ${classBadge(p)}</td>
       <td class="small">${esc(limitsText(p))}<div class="muted">${p.areas.join(', ')}</div></td>
       <td class="tl-cell">
         <div class="tl-track">${grid}
@@ -398,7 +406,13 @@ async function loadPilots() {
         ${p.assignments.length ? `<ul class="tl-jobs">${p.assignments.map((j) => `<li>${j.needs_review ? '⚠ ' : j.status === 'DRAFT' ? '◌ ' : '● '}<strong>${esc(j.vessel_name)}</strong>
           <span class="muted">${esc(j.external_ref)}</span> · ${j.needs_review ? '<strong>Requires review</strong> · ' : ''}${LABEL[j.status]} · ${time(j.start)}–${hm(j.end)} UTC
           <span class="muted">(± ${data.transitAllowanceMinutes} min transit: ${hm(j.occupied_start)}–${hm(j.occupied_end)})</span></li>`).join('')}</ul>` : ''}
-        ${can('pilots:update_availability') ? `<div style="margin-top:6px"><button class="small" data-pilot="${p.id}" data-name="${esc(p.name)}">Record unavailability</button></div>` : ''}
+        ${can('pilots:update_availability') ? `<div class="av-actions" style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">
+          <button class="small" data-act="unavailable" data-pilot="${p.id}" data-name="${esc(p.name)}">Record unavailability</button>
+          <button class="small" data-act="duty" data-pilot="${p.id}" data-name="${esc(p.name)}">Add duty shift</button>
+          ${p.availability.filter((b) => b.kind === 'UNAVAILABLE' && Date.parse(b.end_at) > Date.parse(data.now)).map((b) =>
+            `<button class="small" data-act="available" data-pilot="${p.id}" data-block="${b.id}" data-name="${esc(p.name)}"
+              data-label="${esc(`${time(b.start_at)}–${time(b.end_at)} UTC${b.note ? ` (${b.note})` : ''}`)}">Available again: ${esc(b.note ?? 'unavailability')} ${time(b.start_at)}</button>`).join('')}
+        </div>` : ''}
       </td>
     </tr>`).join('')}</tbody></table></div>`;
 
@@ -406,6 +420,33 @@ async function loadPilots() {
     const job = e.target.closest('button[data-movement]');
     if (job) { showTab('board'); return loadDetail(job.dataset.movement).catch(handleError); }
     const b = e.target.closest('button[data-pilot]'); if (!b) return;
+    if (b.dataset.act === 'available') {
+      const r = await formDialog(`Available again: ${b.dataset.name}`, `
+        <p>End the unavailability ${esc(b.dataset.label)} now. A future block is removed from planning; the record stays in the audit.</p>
+        <label>Note<input name="note" id="av-note" placeholder="e.g. Fit to work, training cancelled"></label>`, 'Mark available');
+      if (!r) return;
+      try {
+        await api(`/api/pilots/${b.dataset.pilot}/unavailability/${b.dataset.block}/end`, { method: 'POST', body: { note: r.note } });
+        toast('Pilot marked available. Existing review flags stay until reviewed.');
+        loadPilots();
+      } catch (err) { handleError(err); }
+      return;
+    }
+    if (b.dataset.act === 'duty') {
+      const ds = new Date(Date.now() + 3600_000).toISOString().slice(0, 13) + ':00';
+      const de = new Date(Date.now() + 13 * 3600_000).toISOString().slice(0, 13) + ':00';
+      const r = await formDialog(`Add duty shift: ${b.dataset.name}`, `
+        <label>From (UTC)<input type="datetime-local" name="start" id="duty-start" required value="${ds}"></label>
+        <label>To (UTC)<input type="datetime-local" name="end" id="duty-end" required value="${de}"></label>
+        <label>Note<input name="note" id="duty-note" placeholder="e.g. Shift A, called in"></label>`, 'Save');
+      if (!r) return;
+      try {
+        await api(`/api/pilots/${b.dataset.pilot}/duty`, { method: 'POST', body: { start: `${r.start}:00Z`, end: `${r.end}:00Z`, note: r.note } });
+        toast('Duty shift saved.');
+        loadPilots();
+      } catch (err) { handleError(err); }
+      return;
+    }
     const start = new Date(Date.now() + 3600_000).toISOString().slice(0, 16);
     const end = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16);
     const r = await formDialog(`Record unavailability: ${b.dataset.name}`, `
@@ -475,7 +516,8 @@ function eventTitle(e) {
   return {
     ALLOCATION_CREATED: 'Allocation created', ALLOCATION_CONFIRMED: 'Allocation confirmed', ALLOCATION_REASSIGNED: 'Pilot reassigned',
     ALLOCATION_CANCELLED: 'Allocation cancelled', MOVEMENT_UPDATED: 'Movement changed', ALLOCATION_FLAGGED: 'Allocation requires review',
-    ALLOCATION_REVIEWED: 'Review completed', AVAILABILITY_CHANGED: 'Pilot unavailability recorded', MOVEMENT_CREATED: 'Movement recorded',
+    ALLOCATION_REVIEWED: 'Review completed', AVAILABILITY_CHANGED: 'Pilot unavailability recorded', DUTY_ADDED: 'Duty shift added',
+    AVAILABLE_AGAIN: 'Pilot marked available again', MOVEMENT_CREATED: 'Movement recorded',
     IMPORT_RUN: 'Movement import run',
   }[e.action] ?? e.action;
 }
@@ -484,6 +526,7 @@ function eventChange(e) {
   const extra = [];
   if (d.reasonCategory) extra.push(`Category: ${d.reasonCategory.replaceAll('_', ' ').toLowerCase()}`);
   if (d.exceptions?.length) extra.push(...d.exceptions.map((x) => `Authorised exception: ${x.message} — “${x.reason}”`));
+  if (d.lateChange) extra.push(`Late change: within ${d.windowMinutes / 60} h of pilot time`);
   if (d.warnings?.length) extra.push(...d.warnings.map((w) => `Warning acknowledged: ${w.message}`));
   let main = '';
   switch (e.action) {
@@ -496,6 +539,8 @@ function eventChange(e) {
     case 'ALLOCATION_REVIEWED': main = 'Review flag cleared after checks re-run'; break;
     case 'COMMUNICATION_STATUS': main = `${LABEL[b.comm_status] ?? b.comm_status} → ${LABEL[a.comm_status] ?? a.comm_status}`; break;
     case 'AVAILABILITY_CHANGED': main = `${e.pilot_entity_name ?? e.entity_id} unavailable ${time(new Date(a.start).toISOString())}–${time(new Date(a.end).toISOString())} UTC${a.note ? ` (${a.note})` : ''}`; break;
+    case 'DUTY_ADDED': main = `${e.entity_id} on duty ${time(a.start)}–${time(a.end)} UTC${a.note ? ` (${a.note})` : ''}`; break;
+    case 'AVAILABLE_AGAIN': main = `${e.entity_id} unavailability ${time(b.start)}–${time(b.end)} UTC now ends ${time(a.end)} UTC`; break;
     case 'IMPORT_RUN': main = `${d.created} created, ${d.updated} updated, ${d.unchanged} unchanged, ${d.rejected} rejected, ${d.notInFile} not in file`; break;
     default: main = '';
   }
