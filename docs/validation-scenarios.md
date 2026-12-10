@@ -17,9 +17,9 @@ For each scenario, record: completed (yes/no), time taken, hesitation points, ru
 
 ## S2 Late change to a confirmed movement
 
-**As:** Sam (Supervisor) simulates the source change, then Alex resolves it
+**As:** Sam (Supervisor) records the change, then Alex resolves it
 
-1. Sam: open **CAPE HALLORAN**, click **Edit sample movement**, then **+4 h**, then **Apply change**.
+1. Sam: open **CAPE HALLORAN**, click **Edit movement**, then **+4 h**, then **Apply change**.
 2. Alex: refresh. The movement shows **Needs review** with the before → after time.
 3. If the pilot is still suitable, **Mark reviewed**. If not, **Reallocate** with category *Movement change*.
 
@@ -41,7 +41,7 @@ For each scenario, record: completed (yes/no), time taken, hesitation points, ru
 
 **As:** Sam
 
-1. On a movement with an allocation, **Simulate movement cancelled**.
+1. On a movement with an allocation, **Mark movement cancelled**.
 2. The allocation is flagged. Alex cancels it with category *Movement change*.
 
 **Expect:** the allocation record is kept as Cancelled. The movement shows Cancelled.

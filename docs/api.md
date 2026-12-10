@@ -6,10 +6,11 @@ Every write takes the record's `version`. A stale version returns `409 CONFLICT`
 | Method | Path | Permission | Body / query |
 |---|---|---|---|
 | GET | `/api/movements` | movements:view | `area`, `from`, `to`, `unresolved=1` |
+| POST | `/api/movements` | movements:create | `{ vesselName, movementType, scheduledStart, area, durationMinutes?, fromLocation?, toLocation?, externalRef?, imo?, loaM?, draughtM?, pilotRequired? }`. LOA/draught may be blank and are flagged as missing |
 | GET | `/api/movements/:id` | movements:view | Includes `allocations` and `history` with audit:view |
 | PATCH | `/api/movements/:id` | movements:update | `{ version, changes: { scheduled_start, duration_minutes, loa_m, draught_m, status, ... } }` |
 | GET | `/api/movements/:id/candidates` | pilots:view | — |
-| POST | `/api/import/movements` | movements:import | CSV body |
+| POST | `/api/import/movements` | movements:import | CSV body. Bulk load; single movements use `POST /api/movements` |
 | GET | `/api/pilots` | pilots:view | Returns `{ now, from, to, transitAllowanceMinutes, pilots }`. Assignment times come from the same functions the checks use |
 | POST | `/api/pilots/:id/unavailability` | pilots:update_availability | `{ start, end, note }` |
 | POST | `/api/allocations` | allocations:create | `{ movementId, pilotId, movementVersion?, confirm?, acceptWarnings?, overrideReason? }` |

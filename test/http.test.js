@@ -43,3 +43,13 @@ test('blocked allocation returns 422 with check details', async () => {
   assert.equal(body.error, 'ALLOCATION_BLOCKED');
   assert.ok(body.details.checks.length > 0);
 });
+
+test('allocator can create a movement over HTTP', async () => {
+  const res = await call('/api/movements', { user: 'alex', method: 'POST', body: {
+    vesselName: 'HTTP TEST', movementType: 'DEPARTURE', scheduledStart: new Date(Date.now() + 3600_000).toISOString(), area: 'OUTER' } });
+  assert.equal(res.status, 200);
+  const m = await res.json();
+  const detail = await call(`/api/movements/${m.id}`, { user: 'alex' });
+  assert.equal(detail.status, 200);
+  assert.equal((await call('/api/movements', { user: 'olly', method: 'POST', body: {} })).status, 403);
+});

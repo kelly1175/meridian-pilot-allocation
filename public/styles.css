@@ -151,3 +151,6 @@ dialog label { display: grid; gap: 4px; }
 dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
 #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 8px 14px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100vw - 32px); }
 #toast.show { opacity: 1; }
+dialog:has(.form-grid) { width: min(640px, calc(100vw - 32px)); }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+@media (max-width: 560px) { .form-grid { grid-template-columns: 1fr; } }

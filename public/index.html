@@ -25,7 +25,7 @@
     <section id="view-board" class="view">
       <div class="toolbar">
         <label>Area
-          <select id="f-area"><option value="">All</option><option>INNER</option><option>OUTER</option></select>
+          <select id="f-area"><option value="">All</option></select>
         </label>
         <label>Window
           <select id="f-window"><option value="12">Next 12h</option><option value="24" selected>Next 24h</option><option value="48">Next 48h</option></select>
@@ -33,6 +33,7 @@
         <label class="check"><input type="checkbox" id="f-unresolved"> Unresolved only</label>
         <div class="summary" id="summary"></div>
         <span class="muted small" id="refreshed"></span>
+        <button class="primary" id="new-movement" hidden>+ New movement</button>
       </div>
       <div class="split">
         <div class="board-wrap">

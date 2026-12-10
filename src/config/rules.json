@@ -3,6 +3,11 @@
 
   "boardWindowHours": 24,
 
+  "operationalAreas": ["INNER", "OUTER"],
+  "_operationalAreas": "Areas offered on the board filter and the New movement form (D-01).",
+
+  "defaultMovementDurationMinutes": 90,
+
   "transitAllowanceMinutes": 30,
   "_transitAllowanceMinutes": "Assumed travel/handover time a pilot needs either side of an assignment. Overlap inside this allowance blocks allocation (DOUBLE_BOOKED).",
 

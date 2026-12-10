@@ -6,14 +6,16 @@ export const PERMISSIONS = {
     'allocations:create', 'allocations:confirm', 'allocations:reallocate',
     'allocations:cancel', 'allocations:review', 'allocations:comm',
     'pilots:view', 'audit:view',
+    // Meridian is the initial system of record: allocators capture movements directly (AC15).
+    'movements:create',
   ],
   SUPERVISOR: [
     'movements:view', 'allocations:view_confirmed', 'allocations:view_draft',
     'allocations:create', 'allocations:confirm', 'allocations:reallocate',
     'allocations:cancel', 'allocations:review', 'allocations:comm',
     'pilots:view', 'audit:view', 'metrics:view',
-    // Simulates source-system updates until integrations exist (D-05).
-    'movements:update', 'movements:import', 'pilots:update_availability',
+    // Data maintenance in Meridian as system of record (AC15). Which roles may edit is proposed (D-07).
+    'movements:create', 'movements:update', 'movements:import', 'pilots:update_availability',
   ],
 };
 
