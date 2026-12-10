@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS pilots (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   grade TEXT NOT NULL,                   -- pilot class; limits come from config.pilotClassLimits
+  class_valid_until TEXT,                -- class authorisation expiry (ISO 8601 UTC); NULL = not recorded
   trainee INTEGER NOT NULL DEFAULT 0,
   areas TEXT NOT NULL,                   -- JSON array of authorised areas (sample data)
   active INTEGER NOT NULL DEFAULT 1,

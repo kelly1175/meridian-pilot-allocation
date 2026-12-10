@@ -74,6 +74,29 @@ export function evaluate(db, config, movement, pilot, { excludeAllocationId = nu
     }
   }
 
+  // Class authorisation validity at the time of the movement (FR_384).
+  if (!pilot.class_valid_until) {
+    out.push(result(config, 'CLASS_VALIDITY_UNKNOWN', `No expiry date recorded for ${pilot.grade} authorisation`));
+  } else {
+    const validUntil = t(pilot.class_valid_until);
+    const day = pilot.class_valid_until.slice(0, 10);
+    if (validUntil <= win.end) {
+      out.push(result(config, 'CLASS_EXPIRED', `${pilot.grade} authorisation expired ${day}`));
+    } else if (validUntil - win.start < (config.classExpiryWarningDays ?? 0) * 24 * 60 * MIN) {
+      out.push(result(config, 'CLASS_EXPIRING', `${pilot.grade} authorisation expires ${day} (within ${config.classExpiryWarningDays} days)`));
+    }
+  }
+
+  // Notice given: time from the movement being recorded in Meridian to the pilot time (FR_205, FR_210).
+  if (config.minNoticeMinutes && movement.first_seen_at) {
+    const noticeMin = Math.round((win.start - t(movement.first_seen_at)) / MIN);
+    if (noticeMin < config.minNoticeMinutes) {
+      const h = (n) => `${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')} min`;
+      out.push(result(config, 'SHORT_NOTICE',
+        `Recorded ${h(Math.max(noticeMin, 0))} before pilot time; configured notice is ${h(config.minNoticeMinutes)}`));
+    }
+  }
+
   if (pilot.trainee && config.trainee.holdConfirmationUntilSupervisionRecorded) {
     out.push(result(config, 'TRAINEE_SUPERVISION',
       'Trainee pilot. Supervision requirements are not defined or recorded in this prototype, so the assignment can be drafted but not confirmed. (Prototype assumption — requires operational validation.)'));

@@ -14,6 +14,15 @@
   "minIntervalBetweenAssignmentsMinutes": 120,
   "_minIntervalBetweenAssignmentsMinutes": "Assumed minimum gap between one assignment ending and the next starting. A shorter gap is a warning (REST_GAP).",
 
+  "minNoticeMinutes": 360,
+  "_minNoticeMinutes": "Assumed minimum notice between a movement being recorded in Meridian and the pilot time (catalogue FR_205: 6 h Liverpool; FR_308: 2 h Clydeport). Less notice is SHORT_NOTICE. Per-port values to be agreed.",
+
+  "lateAmendmentWindowMinutes": 180,
+  "_lateAmendmentWindowMinutes": "A time change made this close to the pilot time is recorded as a late change on the review flag and in the audit (FR_224, FR_285). Catalogue notes say 3 h current practice, 2 h in pilot rules: to be agreed per port.",
+
+  "classExpiryWarningDays": 30,
+  "_classExpiryWarningDays": "Warn when a pilot's class authorisation expires within this many days of the movement (FR_384).",
+
   "availabilityFreshnessHours": 24,
   "_availabilityFreshnessHours": "Availability records older than this are flagged as possibly outdated (AVAILABILITY_STALE).",
 
@@ -53,7 +62,11 @@
     "OUTSIDE_DUTY":             { "severity": "BLOCK",        "overridableBy": ["SUPERVISOR"], "label": "Duty period" },
     "MOVEMENT_DATA_MISSING":    { "severity": "CONFIRM_HOLD", "overridableBy": [],             "label": "Required movement information missing" },
     "TRAINEE_SUPERVISION":      { "severity": "CONFIRM_HOLD", "overridableBy": [],             "label": "Trainee supervision not recorded" },
-    "REST_GAP":                 { "severity": "WARN",         "overridableBy": [],             "label": "Short interval between assignments" },
+    "CLASS_EXPIRED":            { "severity": "BLOCK",        "overridableBy": [],             "label": "Class authorisation expired" },
+    "REST_GAP":                 { "severity": "BLOCK",        "overridableBy": ["SUPERVISOR"], "label": "Short interval between assignments (rest)" },
+    "CLASS_EXPIRING":           { "severity": "WARN",         "overridableBy": [],             "label": "Class authorisation expiring soon" },
+    "CLASS_VALIDITY_UNKNOWN":   { "severity": "WARN",         "overridableBy": [],             "label": "Class validity date not recorded" },
+    "SHORT_NOTICE":             { "severity": "WARN",         "overridableBy": [],             "label": "Short notice request" },
     "AVAILABILITY_STALE":       { "severity": "WARN",         "overridableBy": [],             "label": "Availability may be outdated" }
   }
 }

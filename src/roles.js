@@ -6,8 +6,9 @@ export const PERMISSIONS = {
     'allocations:create', 'allocations:confirm', 'allocations:reallocate',
     'allocations:cancel', 'allocations:review', 'allocations:comm',
     'pilots:view', 'audit:view',
-    // Meridian is the initial system of record: allocators capture movements directly (AC15).
-    'movements:create',
+    // Meridian is the initial system of record: allocators capture movements and pilot availability directly (AC15).
+    // Availability entry for allocators is proposed (D-07, catalogue FR_212, FR_213, FR_282).
+    'movements:create', 'pilots:update_availability',
   ],
   SUPERVISOR: [
     'movements:view', 'allocations:view_confirmed', 'allocations:view_draft',

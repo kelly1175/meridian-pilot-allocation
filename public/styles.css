@@ -40,6 +40,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .s-DRAFT { box-shadow: inset 0 0 0 1.5px currentColor; background: transparent; }
 .s-NEEDS_REVIEW::before { content: "⚠ "; }
 .badge.trainee { background: var(--warn-bg); color: var(--warn); box-shadow: inset 0 0 0 1.5px currentColor; letter-spacing: .04em; }
+.badge.class-expired { background: var(--bad-bg); color: var(--bad); }
 .badge.missing { background: var(--warn-bg); color: var(--warn); }
 .badge.missing::before { content: "⚠ "; }
 .badge.sample { background: var(--neutral-bg); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
