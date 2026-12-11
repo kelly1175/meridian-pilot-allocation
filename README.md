@@ -75,4 +75,6 @@ docs/                 Epic, backlog, decisions, validation scenarios, ADRs
 - [Discovery walkthrough guide](docs/walkthrough-guide.md)
 - [Validation scenarios](docs/validation-scenarios.md)
 - [Productionisation plan](docs/productionisation-plan.md)
+- [Target architecture and data flows](docs/architecture/target-architecture.md)
+- [Threat model](docs/security/threat-model.md)
 - [API](docs/api.md)

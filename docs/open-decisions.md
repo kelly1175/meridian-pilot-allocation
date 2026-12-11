@@ -21,7 +21,13 @@ The prototype makes an explicit, reversible assumption for each decision below s
 | D-14 | Time window and board horizon | 2h back, 24h forward by default | `rules.json.boardWindowHours` | Allocators — TBC | Discovery sessions |
 | D-16 | Build or buy the production service | Not decided. Prototype is the specification either way | `docs/productionisation-plan.md` | PO + architect + Purchasing Lead — TBC | Architecture review (Phase 1) |
 | D-17 | Parallel-running length and exit criteria | Not decided. Keep short to limit double keying | `docs/productionisation-plan.md` | PO + marine operations — TBC | Before rollout (Phase 4) |
+| D-18 | Individual attribution in control rooms (no shared logins) | Not decided. Prototype has per-user identity only | `docs/security/threat-model.md` T01, T09 | Ops + security — TBC | Before access build |
+| D-19 | Pilot device policy for the pilot view (personal or managed phones) | Not decided | `docs/security/threat-model.md` T06, T07 | Ops + security + pilot reps — TBC | Before notification build |
 
 ## Delivery note
 
 31 March 2027 is a proposed, unconfirmed milestone. A delivery commitment needs agreed scope, estimates, capacity, dependencies and readiness criteria.
+
+## Update from Kerv service design
+
+Kerv's MVP blueprint says Meridian consumes approved booking data from **VMS** and roster data from existing **roster system(s)**. That moves D-04 and D-05 onto the MVP critical path, with manual entry as the fallback. See `docs/architecture/target-architecture.md` section 2.
