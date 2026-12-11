@@ -19,6 +19,8 @@ The prototype makes an explicit, reversible assumption for each decision below s
 | D-13 | Audit retention period and access | Kept indefinitely, append-only | `db.js` | Data owner / security — TBC | Before release |
 | D-15 | Trainee pilot supervision requirements | Not modelled. Trainee assignments can be drafted, never confirmed, and no role can override | `rules.json` → `trainee` | Marine operations — TBC | Before build of checks |
 | D-14 | Time window and board horizon | 2h back, 24h forward by default | `rules.json.boardWindowHours` | Allocators — TBC | Discovery sessions |
+| D-16 | Build or buy the production service | Not decided. Prototype is the specification either way | `docs/productionisation-plan.md` | PO + architect + Purchasing Lead — TBC | Architecture review (Phase 1) |
+| D-17 | Parallel-running length and exit criteria | Not decided. Keep short to limit double keying | `docs/productionisation-plan.md` | PO + marine operations — TBC | Before rollout (Phase 4) |
 
 ## Delivery note
 
