@@ -74,4 +74,5 @@ docs/                 Epic, backlog, decisions, validation scenarios, ADRs
 - [10-minute demo script](docs/demo-script.md)
 - [Discovery walkthrough guide](docs/walkthrough-guide.md)
 - [Validation scenarios](docs/validation-scenarios.md)
+- [Productionisation plan](docs/productionisation-plan.md)
 - [API](docs/api.md)
